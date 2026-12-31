@@ -79,7 +79,7 @@ export default async function ProfilePage({
           </div>
           <div>
             <p className="text-xl font-bold">{profile.username}</p>
-            {isMe && <p className="text-sm text-base-content/50">{auth!.claims.email}</p>}
+            {/*{isMe && <p className="text-sm text-base-content/50">{auth!.claims.email}</p>}*/}
             <p className="text-sm">
               {followers.count ?? 0} {followers.count === 1 ? 'follower' : 'followers'}
               {' · '}
@@ -88,7 +88,7 @@ export default async function ProfilePage({
             {!isMe && (
               <form action={toggleFollow.bind(null, profile.id, !isFollowing)}>
                 <button className={`btn btn-sm mt-2 ${isFollowing ? 'btn-outline' : 'btn-primary'}`}>
-                  {isFollowing ? 'Unfollow' : 'Follow'}
+                  {isFollowing ? 'Following' : 'Follow'}
                 </button>
               </form>
             )}

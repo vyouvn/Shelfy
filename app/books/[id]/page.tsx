@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import Navbar from "@/components/Navbar";
+import BookShelfButtons from "@/components/BookShelfButtons";
 
 export default async function BookDetails({
   params,
@@ -26,6 +27,17 @@ const supabase = await createClient();
     );
   }
 
+  // the logged-in user's saved status for this book (visitors have none)
+  const { data: auth } = await supabase.auth.getClaims();
+  const { data: saved } = auth
+    ? await supabase
+        .from("user_books")
+        .select("status, owned, edition_title")
+        .eq("user_id", auth.claims.sub)
+        .eq("book_id", id)
+        .maybeSingle()
+    : { data: null };
+
   return (
     <main>
       <Navbar />
@@ -45,22 +57,19 @@ const supabase = await createClient();
                 No Cover
               </div>
             )}
-            <select defaultValue="Add to shelf" className="select select-primary bg-primary text-neutral-content font-semibold mt-2">
-              <option disabled={true}>Add to shelf</option>
-              <option>Reading</option>
-              <option>Finished</option>
-              <option>Paused</option>
-              <option>Dropped</option>
-              <option>Want to Read</option>
-              <option>Remove</option>
-            </select>
-            <button className="w-full mt-2 rounded-sm btn btn-outline">Mark as favorite</button>
+            <BookShelfButtons
+              bookId={book.id}
+              title={book.title}
+              author={book.author}
+              status={saved?.status ?? null}
+              owned={saved?.owned ?? false}
+            />
           </div>
 
           {/* Details */}
           <div>
             <h1 className="font-[--noto-serif] text-4xl font-bold">
-              {book.title}
+              {saved?.edition_title ?? book.title}
             </h1>
             <p className="font-[--noto-serif] text-xl text-base-content/80 mt-2">
               {book.author}

@@ -19,7 +19,7 @@ export default async function SidePanel() {
   const byStatus = (status: string, limit: number) =>
     supabase
       .from("user_books")
-      .select("book(id, title, cover, page)", { count: "exact" })
+      .select("edition_title, book(id, title, cover, page)", { count: "exact" })
       .eq("user_id", userId)
       .eq("status", status)
       .order("created_at", { ascending: false })
@@ -33,14 +33,20 @@ export default async function SidePanel() {
   if (reading.error) console.error(reading.error.message);
   if (wanted.error) console.error(wanted.error.message);
 
-  const readingBooks: Book[] = reading.data?.flatMap((r) => r.book) ?? [];
-  const wantedBooks: Book[] = wanted.data?.flatMap((r) => r.book) ?? [];
+  // show your edition's title, or the original one if none is saved
+  const toBooks = (rows: typeof reading.data): Book[] =>
+    rows?.flatMap((r) =>
+      [r.book].flat().map((b) => ({ ...b, title: r.edition_title ?? b.title }))
+    ) ?? [];
+
+  const readingBooks = toBooks(reading.data);
+  const wantedBooks = toBooks(wanted.data);
 
   return (
     <div className="hidden md:block sticky top-25 card w-72 bg-base-100 border-2 border-base-content/10 rounded-lg mt-8 p-4 gap-3 shrink-0">
       <div className="flex items-center justify-between mb-2">
         <h1 className="text-sm uppercase font-bold text-base-content">Currently Reading</h1>
-        {reading.count > 2 && (
+        {(reading.count ?? 0) > 2 && (
           <span className="link text-xs font-semibold">View all ({reading.count})</span>
         )}
       </div>
@@ -54,9 +60,9 @@ export default async function SidePanel() {
             <Cover book={book} width="w-16" />
           </figure>
           <div className="flex flex-col gap-2">
-            <h1 className="card-title font-[--noto-serif] text-md">{book.title}</h1>
+            <h1 className="card-title font-[--noto-serif] text-sm font-bold">{book.title}</h1>
             <div className="flex">
-              <div>{book.page && <p className="text-sm text-base-content/50">0/{book.page} pages</p>}</div>
+              <div>{book.page && <p className="text-xs text-base-content/50">0/{book.page} pages</p>}</div>
               <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" className="m-1">
                 <path fill="currentColor" d="M3.995 17.207V19.5a.5.5 0 0 0 .5.5h2.298a.5.5 0 0 0 .353-.146l9.448-9.448l-3-3l-9.452 9.448a.5.5 0 0 0-.147.353m10.837-11.04l3 3l1.46-1.46a1 1 0 0 0 0-1.414l-1.585-1.586a1 1 0 0 0-1.414 0z"></path>
               </svg>
@@ -69,7 +75,7 @@ export default async function SidePanel() {
 
       <div className="flex items-center justify-between my-2">
         <h1 className="text-sm uppercase font-bold text-base-content">Want to Read</h1>
-        {wanted.count > 5 && (
+        {(wanted.count ?? 0) > 5 && (
           <span className="link text-xs font-semibold">View all ({wanted.count})</span>
         )}
       </div>

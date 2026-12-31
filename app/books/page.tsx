@@ -13,7 +13,7 @@ export default async function Page() {
 
   const { data, error } = await supabase
     .from('user_books')
-    .select('status, owned, purchase_date, purchase_price, book(*)')
+    .select('status, owned, purchase_date, purchase_price, edition_title, book(*)')
     .eq('user_id', auth!.claims.sub)
     .order('created_at', { ascending: false })
 
@@ -23,7 +23,7 @@ export default async function Page() {
 
   const book =
     data?.flatMap(({ book: info, ...mine }) =>
-      [info].flat().map((b) => ({ ...b, ...mine }))
+      [info].flat().map((b) => ({ ...b, ...mine, title: mine.edition_title ?? b.title }))
     ) ?? []
 
   return (

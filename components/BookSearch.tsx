@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, type SubmitEvent } from "react";
+import { Suspense, useEffect, useRef, useState, type SubmitEvent } from "react";
 import Link from "next/link";
-import { createClient } from "@/utils/supabase/client";
+import { useSearchParams } from "next/navigation";
 import AddBookActions from "@/components/AddBookActions";
 import { fetchEditionCounts } from "@/app/books/actions";
 import { useShelf } from "@/utils/use-shelf";
@@ -16,8 +16,6 @@ type HardcoverBook = {
   release_year?: number | null;
   pages?: number | null;
   isbns?: string[] | null;
-  hardcoverId?: number | null;
-  source: "library" | "hardcover";
 };
 
 type SearchResponse = {
@@ -25,49 +23,23 @@ type SearchResponse = {
   error?: string;
 };
 
-async function searchLibrary(term: string): Promise<HardcoverBook[]> {
-  // treat what the user typed as plain text, not as filter syntax
-  const pattern = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
-  const value = `"${pattern.replace(/[\\"]/g, "\\$&")}"`;
-
-  const { data, error } = await createClient()
-    .from("book")
-    .select("id, title, author, cover, page, hardcover_id")
-    .or(`title.ilike.${value},author.ilike.${value}`)
-    .limit(10);
-
-  if (error) throw new Error(error.message);
-
-  return data.map((b) => ({
-    id: b.id,
-    title: b.title,
-    author_names: b.author ? [b.author] : null,
-    image: b.cover,
-    pages: b.page,
-    hardcoverId: b.hardcover_id,
-    source: "library" as const,
-  }));
-}
-
 async function searchHardcover(term: string): Promise<HardcoverBook[]> {
   const response = await fetch(`/api/books/search?q=${encodeURIComponent(term)}`);
   const data = (await response.json()) as SearchResponse;
   if (!response.ok) throw new Error(data.error ?? "Failed to search for books.");
-  return (data.results ?? []).map((b) => ({ ...b, source: "hardcover" as const }));
+  return data.results ?? [];
 }
 
-// used to spot the same book in both sources
-function bookKey(b: HardcoverBook) {
-  const clean = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-  return `${clean(b.title)}|${clean(b.author_names?.[0] ?? "")}`;
-}
-
-// editions need a Hardcover id; manually added books don't have one
-function hardcoverIdOf(b: HardcoverBook) {
-  return b.source === "hardcover" ? Number(b.id) : b.hardcoverId ?? null;
-}
-
+// useSearchParams needs a Suspense boundary around it
 export default function BookSearch() {
+  return (
+    <Suspense>
+      <BookSearchResults />
+    </Suspense>
+  );
+}
+
+function BookSearchResults() {
   const [query, setQuery] = useState("");
   const [books, setBooks] = useState<HardcoverBook[]>([]);
   const [loading, setLoading] = useState(false);
@@ -76,14 +48,22 @@ export default function BookSearch() {
   const [counts, setCounts] = useState<Record<number, number>>({});
   const { shelf, reload } = useShelf();
 
-  // the search is kept in the URL, so "Back" restores your results
+  const urlQuery = useSearchParams().get("q")?.trim() ?? "";
+  const latest = useRef(0); // ignores replies from older searches
+
+  // runs on first load, after "Back", and when the navbar search changes ?q=
   useEffect(() => {
-    const saved = new URLSearchParams(window.location.search).get("q");
-    if (saved) {
-      setQuery(saved);
-      runSearch(saved);
+    setQuery(urlQuery);
+    if (urlQuery.length >= 2) {
+      runSearch(urlQuery);
+    } else {
+      latest.current++;
+      setBooks([]);
+      setSearched(false);
+      setLoading(false);
+      setError("");
     }
-  }, []);
+  }, [urlQuery]);
 
   async function handleSearch(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -95,41 +75,40 @@ export default function BookSearch() {
       return;
     }
 
-    window.history.replaceState(null, "", `?q=${encodeURIComponent(searchTerm)}`);
-    await runSearch(searchTerm);
+    if (searchTerm === urlQuery) {
+      await runSearch(searchTerm); // same term again, e.g. to retry
+    } else {
+      // updating the URL triggers the effect above
+      window.history.replaceState(null, "", `?q=${encodeURIComponent(searchTerm)}`);
+    }
   }
 
   async function runSearch(searchTerm: string) {
+    const id = ++latest.current;
     setLoading(true);
     setError("");
     setBooks([]);
     setSearched(false);
     setCounts({});
 
-    const [mine, hardcover] = await Promise.allSettled([
-      searchLibrary(searchTerm),
-      searchHardcover(searchTerm),
-    ]);
+    try {
+      const results = await searchHardcover(searchTerm);
+      if (id !== latest.current) return;
+      setBooks(results);
+      setSearched(true);
 
-    const local = mine.status === "fulfilled" ? mine.value : [];
-    const seen = new Set(local.map(bookKey));
-    const remote =
-      hardcover.status === "fulfilled"
-        ? hardcover.value.filter((b) => !seen.has(bookKey(b)))
-        : [];
-
-    if (mine.status === "rejected" || hardcover.status === "rejected") {
-      setError("Some results couldn't be loaded.");
-    }
-
-    const results = [...local, ...remote];
-    setBooks(results);
-    setSearched(true);
-    setLoading(false);
-
-    const ids = results.flatMap((b) => hardcoverIdOf(b) ?? []);
-    if (ids.length) {
-      fetchEditionCounts(ids).then(setCounts).catch(console.error);
+      if (results.length) {
+        fetchEditionCounts(results.map((b) => Number(b.id)))
+          .then((found) => {
+            if (id === latest.current) setCounts(found);
+          })
+          .catch(console.error);
+      }
+    } catch (err) {
+      if (id !== latest.current) return;
+      setError(err instanceof Error ? err.message : "Failed to search for books.");
+    } finally {
+      if (id === latest.current) setLoading(false);
     }
   }
 
@@ -184,11 +163,10 @@ export default function BookSearch() {
           <ul className="list w-full bg-base-100 rounded-sm border-2 border-base-content/10">
             <li className="p-4 pb-2 text-xs opacity-60 tracking-wide">Found {books.length} results</li>
             {books.map((book) => {
-              const key = `${book.source}-${book.id}`;
-              const hardcoverId = hardcoverIdOf(book);
+              const hardcoverId = Number(book.id);
 
               return (
-              <li key={key} className="list-row grid grid-cols-1! grid-flow-row!">
+              <li key={book.id} className="list-row grid grid-cols-1! grid-flow-row!">
                 <div className="flex w-full gap-4">
                     <div>
                       {book.image ? (
@@ -207,7 +185,7 @@ export default function BookSearch() {
                     <div>
                       <div className="flex items-center gap-2 w-50 lg:w-150">
                         <div className="min-w-0 truncate font-bold text-2xl font-[--noto-serif]">{book.title}</div>
-                        {hardcoverId && counts[hardcoverId] !== 0 && (
+                        {counts[hardcoverId] !== 0 && (
                           <Link href={`/books/editions/${hardcoverId}`} className="btn btn-xs shrink-0">
                             {counts[hardcoverId] === undefined
                               ? "View editions"
@@ -215,9 +193,6 @@ export default function BookSearch() {
                           </Link>
                         )}
                       </div>
-                      {book.source === "library" && (
-                        <span className="badge badge-primary badge-sm">In our library</span>
-                      )}
                       <div className="text-sm font-semibold truncate w-50 lg:w-150 opacity-80">
                         {book.author_names?.length
                         ? book.author_names.join(", ")
@@ -236,23 +211,15 @@ export default function BookSearch() {
                       </div>
                     </div>
                   <AddBookActions
-                    current={shelf.find((s) =>
-                      book.source === "library"
-                        ? s.bookId === book.id
-                        : s.hardcoverId === hardcoverId
-                    )}
+                    current={shelf.find((s) => s.hardcoverId === hardcoverId)}
                     onSaved={reload}
-                    book={
-                      book.source === "library"
-                        ? { bookId: String(book.id), title: book.title, author: book.author_names?.join(", ") ?? null }
-                        : {
-                            hardcoverId: Number(book.id),
-                            title: book.title,
-                            author: book.author_names?.join(", ") ?? null,
-                            cover: book.image,
-                            pages: book.pages,
-                          }
-                    }
+                    book={{
+                      hardcoverId,
+                      title: book.title,
+                      author: book.author_names?.join(", ") ?? null,
+                      cover: book.image,
+                      pages: book.pages,
+                    }}
                   />
                 </div>
               </li>

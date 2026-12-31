@@ -1,4 +1,3 @@
-// app/books/actions.ts
 'use server'
 
 import { revalidatePath } from 'next/cache'
@@ -94,6 +93,7 @@ export async function saveBook({
   // 3. link it to the user; only change what they picked
   const choice = {
     ...(editionId && { edition_id: editionId }),
+    ...(edition && { edition_title: edition.title }),
     ...(status && { status }),
     ...(owned !== undefined && { owned }),
   }
@@ -112,6 +112,28 @@ export async function saveBook({
   }
   if (error) return fail(error.message)
 
+  revalidatePath(`/books/${id}`)
+  revalidatePath('/books')
+  revalidatePath('/')
+  return {}
+}
+
+export async function removeBook(bookId: string): Promise<{ error?: string }> {
+  const { supabase } = await requireUser()
+  const { data: auth } = await supabase.auth.getClaims()
+
+  const { error } = await supabase
+    .from('user_books')
+    .delete()
+    .eq('user_id', auth!.claims.sub)
+    .eq('book_id', bookId)
+
+  if (error) {
+    console.error('Remove error:', error.message)
+    return { error: "Couldn't remove this book." }
+  }
+
+  revalidatePath(`/books/${bookId}`)
   revalidatePath('/books')
   revalidatePath('/')
   return {}

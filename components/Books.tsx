@@ -8,6 +8,7 @@ import Link from "next/link";
 type Book = {
   id: string | number
   title: string
+  edition_title?: string | null
   author?: string
   publisher?: string
   cover?: string
@@ -139,7 +140,7 @@ export default function LibraryView({
     const { data: updated, error } = await supabase
       .from('book')
       .update({
-        title: editTitle,
+        ...(selectedBook.edition_title ? {} : { title: editTitle }),
         author: editAuthor,
         publisher: editPublisher,
         page: Number(editPage),
@@ -158,6 +159,7 @@ export default function LibraryView({
     const { data: mine, error: mineError } = await supabase
       .from('user_books')
       .update({
+        ...(selectedBook.edition_title && { edition_title: editTitle }),
         status: editStatus,
         owned: editOwned,
         purchase_date: editOwned && editPurchaseDate ? editPurchaseDate : null,

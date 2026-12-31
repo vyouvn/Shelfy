@@ -1,7 +1,9 @@
 import Link from "next/link";
+import Form from "next/form";
 import ThemeToggle from "@/components/ThemeToggle";
 import Username from '@/components/Username'
 import SignOutButton from "@/components/SignOutButton";
+import Notifications from "@/components/Notifications";
 
 export default function Navbar() {
   return (
@@ -39,48 +41,34 @@ export default function Navbar() {
               <Link href="/books">My Shelf</Link>
             </li>
           </ul>
-          <label className="input">
-            <svg className="h-[1em] opacity-50" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-              <g
-                strokeLinejoin="round"
-                strokeLinecap="round"
-                strokeWidth="2.5"
-                fill="none"
-                stroke="currentColor"
-              >
-                <circle cx="11" cy="11" r="8"></circle>
-                <path d="m21 21-4.3-4.3"></path>
-              </g>
-            </svg>
-            <input type="search" className="grow" placeholder="Search for books" />
-          </label>
+          <Form action="/books/add">
+            <label className="input">
+              <svg className="h-[1em] opacity-50" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                <g
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  strokeWidth="2.5"
+                  fill="none"
+                  stroke="currentColor"
+                >
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <path d="m21 21-4.3-4.3"></path>
+                </g>
+              </svg>
+              <input
+                type="search"
+                name="q"
+                className="grow"
+                placeholder="Search for books"
+                aria-label="Search for books"
+                minLength={2}
+                required
+              />
+            </label>
+          </Form>
         </div>
         <div className="navbar-end gap-2">
-          <details className="dropdown dropdown-end">
-            <summary className="btn btn-ghost btn-circle list-none">
-              <div className="indicator">
-                <span className="indicator-item badge badge-primary badge-xs rounded-full">
-                  12
-                </span>
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="2em"
-                  height="2em"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    fill="currentColor"
-                    d="M19 12.59V10c0-3.22-2.18-5.93-5.14-6.74C13.57 2.52 12.85 2 12 2s-1.56.52-1.86 1.26C7.18 4.08 5 6.79 5 10v2.59L3.29 14.3a1 1 0 0 0-.29.71v2c0 .55.45 1 1 1h16c.55 0 1-.45 1-1v-2c0-.27-.11-.52-.29-.71zM19 16H5v-.59l1.71-1.71a1 1 0 0 0 .29-.71v-3c0-2.76 2.24-5 5-5s5 2.24 5 5v3c0 .27.11.52.29.71L19 15.41zm-4.18 4H9.18c.41 1.17 1.51 2 2.82 2s2.41-.83 2.82-2"
-                  />
-                </svg>
-              </div>
-            </summary>
-            <ul className="menu dropdown-content bg-base-100 border-2 border-base-content/10 rounded-lg z-50 w-64 p-2 shadow-lg">
-              <li className="menu-title">Notifications</li>
-              <li><a>Notification 1</a></li>
-              <li><a>Notification 2</a></li>
-            </ul>
-          </details>
+          <Notifications />
 
           <ThemeToggle />
           <div className="dropdown dropdown-end hover:cursor-pointer">

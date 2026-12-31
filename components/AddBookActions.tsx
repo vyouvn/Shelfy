@@ -38,7 +38,7 @@ export default function AddBookActions({
         disabled={saving}
         aria-label="Reading status"
         onChange={(e) => save({ status: e.target.value })}
-        className="select bg-primary font-semibold hover:cursor-pointer"
+        className={`select font-semibold hover:cursor-pointer ${current?.status ? "bg-primary text-primary-content" : ""}`}
       >
         <option value="" disabled>Add book</option>
         <option value="want_to_read">Want to Read</option>
